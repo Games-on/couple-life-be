@@ -25,6 +25,12 @@ public class User {
     @Column(nullable = false, unique = true)
     private String username;
 
+    @Column(name = "password_hash")
+    private String passwordHash;
+
+    @Column(nullable = false)
+    private String role = "ROLE_PLAYER";
+
     @Column(name = "personal_gold", nullable = false)
     private Long personalGold = 0L;
 
