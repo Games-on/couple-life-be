@@ -5,6 +5,7 @@ public record CoupleResponseDto(
         String roomName,
         Long coupleGold,
         Integer houseLevel,
+        Long activeHouseItemId,
         Long activeCarId,
         Integer streakDays
 ) {

@@ -27,6 +27,9 @@ public class Couple {
     @Column(name = "house_level", nullable = false)
     private Integer houseLevel = 1;
 
+    @Column(name = "active_house_item_id")
+    private Long activeHouseItemId;
+
     @Column(name = "active_car_id")
     private Long activeCarId;
 

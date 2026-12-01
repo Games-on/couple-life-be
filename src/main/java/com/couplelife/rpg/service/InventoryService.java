@@ -2,6 +2,7 @@ package com.couplelife.rpg.service;
 
 import com.couplelife.rpg.common.AppException;
 import com.couplelife.rpg.dto.inventory.CoupleInventoryResponseDto;
+import com.couplelife.rpg.dto.inventory.EquipItemRequestDto;
 import com.couplelife.rpg.dto.inventory.ItemResponseDto;
 import com.couplelife.rpg.dto.inventory.PlaceDecorRequestDto;
 import com.couplelife.rpg.dto.inventory.PurchaseItemRequestDto;
@@ -63,33 +64,39 @@ public class InventoryService {
         Couple couple = coupleRepository.findByIdForUpdate(dto.coupleId())
                 .orElseThrow(() -> new AppException("Couple not found: " + dto.coupleId(), HttpStatus.NOT_FOUND));
 
+        // Unique collectible categories (House, Car, Outfit) cannot be bought twice
+        if (item.getType() != ItemType.DECOR
+                && inventoryRepository.existsByCoupleIdAndItemId(couple.getId(), item.getId())) {
+            throw new AppException("Bạn đã sở hữu vật phẩm này! Hãy mở Kho Đồ để trang bị.", HttpStatus.BAD_REQUEST);
+        }
+
+        User buyer = null;
         if (dto.useCoupleFund()) {
             if (couple.getCoupleGold() < item.getPrice()) {
-                throw new AppException("Insufficient Couple Fund. Price: " + item.getPrice() + ", Available: " + couple.getCoupleGold(), HttpStatus.BAD_REQUEST);
+                throw new AppException("Quỹ Chung không đủ! Cần " + item.getPrice() + " G (hiện có " + couple.getCoupleGold() + " G).", HttpStatus.BAD_REQUEST);
             }
             couple.setCoupleGold(couple.getCoupleGold() - item.getPrice());
         } else {
             if (dto.userId() == null) {
                 throw new AppException("User ID is required when purchasing with personal gold", HttpStatus.BAD_REQUEST);
             }
-            User user = userRepository.findByIdForUpdate(dto.userId())
+            buyer = userRepository.findByIdForUpdate(dto.userId())
                     .orElseThrow(() -> new AppException("User not found: " + dto.userId(), HttpStatus.NOT_FOUND));
 
-            if (user.getPersonalGold() < item.getPrice()) {
-                throw new AppException("Insufficient Personal Gold. Price: " + item.getPrice() + ", Available: " + user.getPersonalGold(), HttpStatus.BAD_REQUEST);
+            if (buyer.getPersonalGold() < item.getPrice()) {
+                throw new AppException("Vàng Riêng không đủ! Cần " + item.getPrice() + " G (hiện có " + buyer.getPersonalGold() + " G).", HttpStatus.BAD_REQUEST);
             }
-            user.setPersonalGold(user.getPersonalGold() - item.getPrice());
+            buyer.setPersonalGold(buyer.getPersonalGold() - item.getPrice());
             if (item.getType() == ItemType.OUTFIT) {
-                user.setEquippedOutfitId(item.getId());
+                buyer.setEquippedOutfitId(item.getId());
             }
-            userRepository.save(user);
+            userRepository.save(buyer);
         }
 
-        // Apply special item types
+        // Auto-equip newly purchased House or Car
         if (item.getType() == ItemType.HOUSE) {
-            // E.g. House Lv 2, 3, 4
-            int level = extractHouseLevel(item.getName());
-            couple.setHouseLevel(level);
+            couple.setHouseLevel(extractHouseLevel(item));
+            couple.setActiveHouseItemId(item.getId());
         } else if (item.getType() == ItemType.CAR) {
             couple.setActiveCarId(item.getId());
         }
@@ -99,9 +106,57 @@ public class InventoryService {
         CoupleInventory inv = new CoupleInventory();
         inv.setCoupleId(couple.getId());
         inv.setItem(item);
+        if (item.getType() == ItemType.HOUSE) {
+            inv.setSlotCode("HOUSE_SLOT");
+        } else if (item.getType() == ItemType.CAR) {
+            inv.setSlotCode("GARAGE");
+        } else if (item.getType() == ItemType.OUTFIT) {
+            inv.setSlotCode("WARDROBE");
+        }
         CoupleInventory saved = inventoryRepository.save(inv);
 
         return mapInventoryToDto(saved);
+    }
+
+    @Transactional
+    public CoupleInventoryResponseDto equipItem(EquipItemRequestDto dto) {
+        Couple couple = coupleRepository.findByIdForUpdate(dto.coupleId())
+                .orElseThrow(() -> new AppException("Couple not found: " + dto.coupleId(), HttpStatus.NOT_FOUND));
+
+        CoupleInventory inv = inventoryRepository.findById(dto.inventoryId())
+                .orElseThrow(() -> new AppException("Inventory item not found: " + dto.inventoryId(), HttpStatus.NOT_FOUND));
+
+        if (!inv.getCoupleId().equals(couple.getId())) {
+            throw new AppException("Vật phẩm này không thuộc kho đồ của hai bạn", HttpStatus.FORBIDDEN);
+        }
+
+        Item item = inv.getItem();
+        switch (item.getType()) {
+            case HOUSE -> {
+                couple.setHouseLevel(extractHouseLevel(item));
+                couple.setActiveHouseItemId(item.getId());
+                coupleRepository.save(couple);
+            }
+            case CAR -> {
+                couple.setActiveCarId(item.getId());
+                coupleRepository.save(couple);
+            }
+            case OUTFIT -> {
+                if (dto.userId() == null) {
+                    throw new AppException("User ID is required when equipping an outfit", HttpStatus.BAD_REQUEST);
+                }
+                User user = userRepository.findByIdForUpdate(dto.userId())
+                        .orElseThrow(() -> new AppException("User not found: " + dto.userId(), HttpStatus.NOT_FOUND));
+                if (!user.getCouple().getId().equals(couple.getId())) {
+                    throw new AppException("User does not belong to this couple", HttpStatus.FORBIDDEN);
+                }
+                user.setEquippedOutfitId(item.getId());
+                userRepository.save(user);
+            }
+            default -> throw new AppException("Vật phẩm loại " + item.getType() + " dùng để bài trí trực tiếp vào phòng", HttpStatus.BAD_REQUEST);
+        }
+
+        return mapInventoryToDto(inv);
     }
 
     @Transactional
@@ -117,10 +172,24 @@ public class InventoryService {
         return mapInventoryToDto(saved);
     }
 
-    private int extractHouseLevel(String name) {
-        if (name.contains("2")) return 2;
-        if (name.contains("3")) return 3;
-        if (name.contains("4")) return 4;
+    @Transactional
+    public CoupleInventoryResponseDto unplaceDecor(Long inventoryId) {
+        CoupleInventory inv = inventoryRepository.findById(inventoryId)
+                .orElseThrow(() -> new AppException("Inventory item not found: " + inventoryId, HttpStatus.NOT_FOUND));
+
+        inv.setSlotCode(null);
+        inv.setGridX(null);
+        inv.setGridY(null);
+
+        CoupleInventory saved = inventoryRepository.save(inv);
+        return mapInventoryToDto(saved);
+    }
+
+    private int extractHouseLevel(Item item) {
+        String combined = (item.getName() + " " + item.getAssetUrl()).toLowerCase();
+        if (combined.contains("lv4") || combined.contains("cấp 4")) return 4;
+        if (combined.contains("lv3") || combined.contains("cấp 3")) return 3;
+        if (combined.contains("lv2") || combined.contains("cấp 2")) return 2;
         return 1;
     }
 

@@ -53,6 +53,7 @@ public class CoupleService {
                 couple.getRoomName(),
                 couple.getCoupleGold(),
                 couple.getHouseLevel(),
+                couple.getActiveHouseItemId(),
                 couple.getActiveCarId(),
                 couple.getStreakDays()
         );

@@ -2,6 +2,7 @@ package com.couplelife.rpg.controller;
 
 import com.couplelife.rpg.common.ApiResponse;
 import com.couplelife.rpg.dto.inventory.CoupleInventoryResponseDto;
+import com.couplelife.rpg.dto.inventory.EquipItemRequestDto;
 import com.couplelife.rpg.dto.inventory.ItemResponseDto;
 import com.couplelife.rpg.dto.inventory.PlaceDecorRequestDto;
 import com.couplelife.rpg.dto.inventory.PurchaseItemRequestDto;
@@ -43,6 +44,12 @@ public class InventoryController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Item purchased successfully", purchased));
     }
 
+    @PostMapping("/equip")
+    public ResponseEntity<ApiResponse<CoupleInventoryResponseDto>> equipItem(@Valid @RequestBody EquipItemRequestDto dto) {
+        CoupleInventoryResponseDto equipped = inventoryService.equipItem(dto);
+        return ResponseEntity.ok(ApiResponse.ok("Item equipped successfully", equipped));
+    }
+
     @PutMapping("/{inventoryId}/place")
     public ResponseEntity<ApiResponse<CoupleInventoryResponseDto>> placeDecor(
             @PathVariable Long inventoryId,
@@ -50,5 +57,11 @@ public class InventoryController {
     ) {
         CoupleInventoryResponseDto placed = inventoryService.placeDecor(inventoryId, dto);
         return ResponseEntity.ok(ApiResponse.ok("Decor placed successfully", placed));
+    }
+
+    @PutMapping("/{inventoryId}/unplace")
+    public ResponseEntity<ApiResponse<CoupleInventoryResponseDto>> unplaceDecor(@PathVariable Long inventoryId) {
+        CoupleInventoryResponseDto stored = inventoryService.unplaceDecor(inventoryId);
+        return ResponseEntity.ok(ApiResponse.ok("Decor returned to storage", stored));
     }
 }

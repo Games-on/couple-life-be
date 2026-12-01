@@ -38,6 +38,20 @@ public class PetService {
     }
 
     @Transactional
+    public void advancePetStreakIfPresent(Long coupleId, int currentStreakDays) {
+        petRepository.findByCoupleId(coupleId).ifPresent(pet -> {
+            pet.setStreakProgress(currentStreakDays);
+            if (currentStreakDays >= 7 && "EGG".equalsIgnoreCase(pet.getStage())) {
+                pet.setStage("BABY");
+                pet.setIsHatched(true);
+            } else if (currentStreakDays >= 21 && "BABY".equalsIgnoreCase(pet.getStage())) {
+                pet.setStage("ADULT");
+            }
+            petRepository.save(pet);
+        });
+    }
+
+    @Transactional
     public PetResponseDto advancePetStreak(Long coupleId, int currentStreakDays) {
         Pet pet = petRepository.findByCoupleId(coupleId)
                 .orElseThrow(() -> new AppException("Pet not found for couple id: " + coupleId, HttpStatus.NOT_FOUND));

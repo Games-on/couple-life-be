@@ -29,19 +29,22 @@ public class QuestService {
     private final CoupleRepository coupleRepository;
     private final UserService userService;
     private final CoupleService coupleService;
+    private final PetService petService;
 
     public QuestService(
             QuestRepository questRepository,
             UserRepository userRepository,
             CoupleRepository coupleRepository,
             UserService userService,
-            CoupleService coupleService
+            CoupleService coupleService,
+            PetService petService
     ) {
         this.questRepository = questRepository;
         this.userRepository = userRepository;
         this.coupleRepository = coupleRepository;
         this.userService = userService;
         this.coupleService = coupleService;
+        this.petService = petService;
     }
 
     @Transactional(readOnly = true)
@@ -127,6 +130,7 @@ public class QuestService {
                 long bonusGold = Math.max(1, (long) Math.floor(quest.getGoldReward() * 0.20));
                 couple.setCoupleGold(couple.getCoupleGold() + bonusGold);
                 couple.setStreakDays(couple.getStreakDays() + 1);
+                petService.advancePetStreakIfPresent(couple.getId(), couple.getStreakDays());
                 coOpBonusAwarded = true;
             }
         }
