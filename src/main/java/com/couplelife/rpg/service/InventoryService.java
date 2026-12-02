@@ -164,9 +164,12 @@ public class InventoryService {
         CoupleInventory inv = inventoryRepository.findById(inventoryId)
                 .orElseThrow(() -> new AppException("Inventory item not found: " + inventoryId, HttpStatus.NOT_FOUND));
 
-        inv.setSlotCode(dto.slotCode());
-        inv.setGridX(dto.gridX());
-        inv.setGridY(dto.gridY());
+        if (dto.slotCode() != null) inv.setSlotCode(dto.slotCode());
+        if (dto.gridX() != null) inv.setGridX(dto.gridX());
+        if (dto.gridY() != null) inv.setGridY(dto.gridY());
+        if (dto.rotation() != null) {
+            inv.setRotation(Math.floorMod(dto.rotation(), 4));
+        }
 
         CoupleInventory saved = inventoryRepository.save(inv);
         return mapInventoryToDto(saved);
@@ -180,6 +183,7 @@ public class InventoryService {
         inv.setSlotCode(null);
         inv.setGridX(null);
         inv.setGridY(null);
+        inv.setRotation(0);
 
         CoupleInventory saved = inventoryRepository.save(inv);
         return mapInventoryToDto(saved);
@@ -212,6 +216,7 @@ public class InventoryService {
                 inv.getSlotCode(),
                 inv.getGridX(),
                 inv.getGridY(),
+                inv.getRotation() != null ? inv.getRotation() : 0,
                 inv.getAcquiredAt()
         );
     }

@@ -9,6 +9,7 @@ public record CoupleInventoryResponseDto(
         String slotCode,
         Integer gridX,
         Integer gridY,
+        Integer rotation,
         Instant acquiredAt
 ) {
 }
