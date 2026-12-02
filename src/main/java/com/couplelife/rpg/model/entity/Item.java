@@ -32,4 +32,13 @@ public class Item {
 
     @Column
     private String description;
+
+    @Column(name = "slot_category", length = 50)
+    private String slotCategory;
+
+    @Column(nullable = false)
+    private Integer tier = 1;
+
+    @Column(name = "room_zone", length = 50)
+    private String roomZone;
 }

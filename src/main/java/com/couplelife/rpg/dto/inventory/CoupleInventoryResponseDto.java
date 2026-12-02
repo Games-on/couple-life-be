@@ -10,6 +10,7 @@ public record CoupleInventoryResponseDto(
         Integer gridX,
         Integer gridY,
         Integer rotation,
+        Integer floorNumber,
         Instant acquiredAt
 ) {
 }

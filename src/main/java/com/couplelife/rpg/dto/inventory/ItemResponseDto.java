@@ -8,6 +8,9 @@ public record ItemResponseDto(
         ItemType type,
         Long price,
         String assetUrl,
-        String description
+        String description,
+        String slotCategory,
+        Integer tier,
+        String roomZone
 ) {
 }

@@ -4,6 +4,7 @@ public record PlaceDecorRequestDto(
         String slotCode,
         Integer gridX,
         Integer gridY,
-        Integer rotation
+        Integer rotation,
+        Integer floorNumber
 ) {
 }

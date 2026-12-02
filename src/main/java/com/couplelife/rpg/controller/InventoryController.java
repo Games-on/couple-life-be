@@ -33,6 +33,11 @@ public class InventoryController {
         return ResponseEntity.ok(ApiResponse.ok(items));
     }
 
+    @GetMapping("/items/{itemId}/upgrades")
+    public ResponseEntity<ApiResponse<List<ItemResponseDto>>> getItemUpgrades(@PathVariable Long itemId) {
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.getItemUpgrades(itemId)));
+    }
+
     @GetMapping("/couple/{coupleId}")
     public ResponseEntity<ApiResponse<List<CoupleInventoryResponseDto>>> getCoupleInventory(@PathVariable Long coupleId) {
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.getCoupleInventory(coupleId)));

@@ -12,6 +12,8 @@ public record PurchaseItemRequestDto(
         @NotNull(message = "useCoupleFund indicator is required")
         Boolean useCoupleFund,
 
-        Long userId
+        Long userId,
+
+        Long replaceInventoryId
 ) {
 }

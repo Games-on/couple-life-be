@@ -20,9 +20,59 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class InventoryService {
+
+    private record PresetSlot(
+            int minHouseLevel,
+            int floorNumber,
+            String slotCode,
+            String assetUrl,
+            int gridX,
+            int gridY,
+            int rotation
+    ) {}
+
+    private static final List<PresetSlot> HOUSE_PRESETS = List.of(
+            // Level 1+ Starter Cozy Studio (Floor 1)
+            new PresetSlot(1, 1, "MASTER_BED", "/assets/decor/bedroom/double_bed.png", 1, 1, 0),
+            new PresetSlot(1, 1, "LIVING_ROOM_DESK", "/assets/decor/desk_dual_monitor_dev.png", 2, 6, 0),
+            new PresetSlot(1, 1, "LIVING_SOFA", "/assets/decor/sofa_beige_cozy.png", 6, 3, 0),
+            new PresetSlot(1, 1, "PLANT_CORNER", "/assets/decor/decor/potted_plant.png", 1, 7, 0),
+
+            // Level 2+ Multi-Zone 1-Floor House (Bedroom, Living/Kitchen, Bathroom)
+            new PresetSlot(2, 1, "BED_WARDROBE", "/assets/decor/bedroom/wardrobe.png", 4, 1, 0),
+            new PresetSlot(2, 1, "LIVING_COFFEE_TABLE", "/assets/decor/living_room/coffee_table.png", 4, 8, 0),
+            new PresetSlot(2, 1, "LIVING_TV", "/assets/decor/living_room/tv_stand.png", 1, 8, 0),
+            new PresetSlot(2, 1, "KITCHEN_COUNTER", "/assets/decor/kitchen_counter_stove.png", 8, 1, 0),
+            new PresetSlot(2, 1, "KITCHEN_FRIDGE", "/assets/decor/kitchen/refrigerator.png", 10, 1, 0),
+            new PresetSlot(2, 1, "BATH_SHOWER", "/assets/decor/bathroom/shower_box.png", 10, 8, 0),
+            new PresetSlot(2, 1, "BATH_VANITY", "/assets/decor/bathroom/bathroom_vanity.png", 8, 10, 0),
+            new PresetSlot(2, 1, "BATH_TOILET", "/assets/decor/bathroom/toilet.png", 10, 10, 0),
+
+            // Level 3+ 2-Floor Modern Villa (Floor 1: Living + Kitchen + Bath + Stairs, Floor 2: Bedroom + Study)
+            new PresetSlot(3, 1, "STAIRS_F1", "/assets/decor/stairs_spiral_modern.png", 6, 1, 0),
+            new PresetSlot(3, 1, "LIVING_SOFA", "/assets/decor/living_room/l_shaped_sofa.png", 3, 8, 0),
+            new PresetSlot(3, 1, "KITCHEN_COUNTER", "/assets/decor/kitchen/kitchen_cabinet.png", 9, 1, 0),
+            new PresetSlot(3, 1, "KITCHEN_DINING", "/assets/decor/kitchen/dining_table.png", 10, 4, 0),
+            new PresetSlot(3, 2, "MASTER_BED", "/assets/decor/bed_queen_pastel.png", 2, 2, 0),
+            new PresetSlot(3, 2, "BED_WARDROBE", "/assets/decor/bedroom/wardrobe.png", 5, 1, 0),
+            new PresetSlot(3, 2, "BED_VANITY", "/assets/decor/bedroom/vanity_table.png", 1, 4, 0),
+            new PresetSlot(3, 2, "LIVING_ROOM_DESK", "/assets/decor/study/study_desk.png", 9, 2, 0),
+            new PresetSlot(3, 2, "STUDY_BOOKSHELF", "/assets/decor/study/bookshelf.png", 12, 2, 0),
+            new PresetSlot(3, 2, "F2_ARMCHAIR", "/assets/decor/living_room/armchair.png", 9, 10, 0),
+            new PresetSlot(3, 2, "F2_LAMP", "/assets/decor/decor/floor_lamps.png", 11, 10, 0),
+
+            // Level 4+ 3-Floor Mansion (Floor 3: Study/Studio & Sky Lounge)
+            new PresetSlot(4, 1, "STAIRS_F1", "/assets/decor/stairs_wood_glass.png", 7, 1, 0),
+            new PresetSlot(4, 3, "F3_RUG", "/assets/decor/decor/rugs.png", 4, 5, 0),
+            new PresetSlot(4, 3, "F3_SHELVES", "/assets/decor/decor/decor_shelves.png", 2, 1, 0),
+            new PresetSlot(4, 3, "F3_SMALL_DECOR", "/assets/decor/decor/small_decor.png", 6, 2, 0),
+            new PresetSlot(4, 3, "F3_PLANT", "/assets/decor/plant_monstera.png", 12, 12, 0)
+    );
 
     private final ItemRepository itemRepository;
     private final CoupleInventoryRepository inventoryRepository;
@@ -54,6 +104,21 @@ public class InventoryService {
     @Transactional(readOnly = true)
     public List<CoupleInventoryResponseDto> getCoupleInventory(Long coupleId) {
         return inventoryRepository.findByCoupleId(coupleId).stream().map(this::mapInventoryToDto).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemResponseDto> getItemUpgrades(Long itemId) {
+        Item current = itemRepository.findById(itemId)
+                .orElseThrow(() -> new AppException("Item not found with id: " + itemId, HttpStatus.NOT_FOUND));
+        if (current.getSlotCategory() == null) {
+            return List.of();
+        }
+        int currentTier = current.getTier() != null ? current.getTier() : 1;
+        return itemRepository
+                .findBySlotCategoryAndTierGreaterThanOrderByTierAscPriceAsc(current.getSlotCategory(), currentTier)
+                .stream()
+                .map(this::mapItemToDto)
+                .toList();
     }
 
     @Transactional
@@ -95,13 +160,29 @@ public class InventoryService {
 
         // Auto-equip newly purchased House or Car
         if (item.getType() == ItemType.HOUSE) {
-            couple.setHouseLevel(extractHouseLevel(item));
+            int houseLevel = extractHouseLevel(item);
+            couple.setHouseLevel(houseLevel);
             couple.setActiveHouseItemId(item.getId());
+            coupleRepository.save(couple);
+            syncHousePresetFurniture(couple, houseLevel);
         } else if (item.getType() == ItemType.CAR) {
             couple.setActiveCarId(item.getId());
+            coupleRepository.save(couple);
+        } else {
+            coupleRepository.save(couple);
         }
 
-        coupleRepository.save(couple);
+        // In-place furniture upgrade replacement when replaceInventoryId is provided
+        if (item.getType() == ItemType.DECOR && dto.replaceInventoryId() != null) {
+            CoupleInventory existingInv = inventoryRepository.findById(dto.replaceInventoryId())
+                    .orElseThrow(() -> new AppException("Inventory item to replace not found: " + dto.replaceInventoryId(), HttpStatus.NOT_FOUND));
+            if (!existingInv.getCoupleId().equals(couple.getId())) {
+                throw new AppException("Vật phẩm thay thế không thuộc kho đồ của hai bạn", HttpStatus.FORBIDDEN);
+            }
+            existingInv.setItem(item);
+            CoupleInventory replaced = inventoryRepository.save(existingInv);
+            return mapInventoryToDto(replaced);
+        }
 
         CoupleInventory inv = new CoupleInventory();
         inv.setCoupleId(couple.getId());
@@ -133,9 +214,11 @@ public class InventoryService {
         Item item = inv.getItem();
         switch (item.getType()) {
             case HOUSE -> {
-                couple.setHouseLevel(extractHouseLevel(item));
+                int houseLevel = extractHouseLevel(item);
+                couple.setHouseLevel(houseLevel);
                 couple.setActiveHouseItemId(item.getId());
                 coupleRepository.save(couple);
+                syncHousePresetFurniture(couple, houseLevel);
             }
             case CAR -> {
                 couple.setActiveCarId(item.getId());
@@ -170,6 +253,9 @@ public class InventoryService {
         if (dto.rotation() != null) {
             inv.setRotation(Math.floorMod(dto.rotation(), 4));
         }
+        if (dto.floorNumber() != null) {
+            inv.setFloorNumber(Math.max(1, Math.min(3, dto.floorNumber())));
+        }
 
         CoupleInventory saved = inventoryRepository.save(inv);
         return mapInventoryToDto(saved);
@@ -184,9 +270,56 @@ public class InventoryService {
         inv.setGridX(null);
         inv.setGridY(null);
         inv.setRotation(0);
+        inv.setFloorNumber(1);
 
         CoupleInventory saved = inventoryRepository.save(inv);
         return mapInventoryToDto(saved);
+    }
+
+    private void syncHousePresetFurniture(Couple couple, int houseLevel) {
+        List<CoupleInventory> existingList = inventoryRepository.findByCoupleId(couple.getId());
+        Map<String, CoupleInventory> bySlot = existingList.stream()
+                .filter(inv -> inv.getSlotCode() != null)
+                .collect(Collectors.toMap(CoupleInventory::getSlotCode, inv -> inv, (a, b) -> a));
+
+        // Highest-tier preset per slotCode applicable for the target houseLevel
+        Map<String, PresetSlot> targetPresets = new java.util.LinkedHashMap<>();
+        for (PresetSlot slot : HOUSE_PRESETS) {
+            if (slot.minHouseLevel() <= houseLevel) {
+                targetPresets.put(slot.slotCode(), slot);
+            }
+        }
+
+        for (PresetSlot preset : targetPresets.values()) {
+            Item presetItem = itemRepository.findFirstByAssetUrl(preset.assetUrl()).orElse(null);
+            if (presetItem == null) continue;
+
+            CoupleInventory existing = bySlot.get(preset.slotCode());
+            if (existing == null) {
+                CoupleInventory created = new CoupleInventory();
+                created.setCoupleId(couple.getId());
+                created.setItem(presetItem);
+                created.setSlotCode(preset.slotCode());
+                created.setFloorNumber(preset.floorNumber());
+                created.setGridX(preset.gridX());
+                created.setGridY(preset.gridY());
+                created.setRotation(preset.rotation());
+                inventoryRepository.save(created);
+            } else {
+                int existingTier = existing.getItem().getTier() != null ? existing.getItem().getTier() : 1;
+                int presetTier = presetItem.getTier() != null ? presetItem.getTier() : 1;
+                if (existingTier < presetTier) {
+                    existing.setItem(presetItem);
+                }
+                // Relocate floor/coordinates only when moving up to a multi-floor house or unplaced
+                if (existing.getFloorNumber() == null || (houseLevel >= 3 && existing.getFloorNumber() != preset.floorNumber())) {
+                    existing.setFloorNumber(preset.floorNumber());
+                    existing.setGridX(preset.gridX());
+                    existing.setGridY(preset.gridY());
+                }
+                inventoryRepository.save(existing);
+            }
+        }
     }
 
     private int extractHouseLevel(Item item) {
@@ -204,7 +337,10 @@ public class InventoryService {
                 item.getType(),
                 item.getPrice(),
                 item.getAssetUrl(),
-                item.getDescription()
+                item.getDescription(),
+                item.getSlotCategory(),
+                item.getTier() != null ? item.getTier() : 1,
+                item.getRoomZone()
         );
     }
 
@@ -217,6 +353,7 @@ public class InventoryService {
                 inv.getGridX(),
                 inv.getGridY(),
                 inv.getRotation() != null ? inv.getRotation() : 0,
+                inv.getFloorNumber() != null ? inv.getFloorNumber() : 1,
                 inv.getAcquiredAt()
         );
     }

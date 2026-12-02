@@ -37,6 +37,9 @@ public class CoupleInventory {
     @Column(name = "rotation", nullable = false)
     private Integer rotation = 0;
 
+    @Column(name = "floor_number", nullable = false)
+    private Integer floorNumber = 1;
+
     @Column(name = "acquired_at", nullable = false, updatable = false)
     private Instant acquiredAt = Instant.now();
 }
